@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const query = vi.fn();
 const update = vi.fn();
 let connected = true;
+let connectionCount = 1;
 let connectionRetries = 0;
-vi.mock("convex/react", () => ({ useConvex: () => ({}), useQuery: (...args: unknown[]) => query(...args), useConvexConnectionState: () => ({ isWebSocketConnected: connected, connectionCount: 1, connectionRetries }) }));
+vi.mock("convex/react", () => ({ useConvex: () => ({}), useQuery: (...args: unknown[]) => query(...args), useConvexConnectionState: () => ({ isWebSocketConnected: connected, connectionCount, connectionRetries }) }));
 vi.mock("@/components/use-room-display-update", () => ({ useRoomDisplayUpdate: (options: unknown) => update(options) }));
 vi.mock("react-qr-code", () => ({
   default: ({ value, "aria-label": label }: { value: string; "aria-label": string }) => (
@@ -15,7 +16,7 @@ vi.mock("@/convex/api", () => ({ api: { rooms: { display: "display" } } }));
 import { RoomDisplayScreen } from "./room-display-screen";
 
 describe("room display", () => {
-  beforeEach(() => { connected = true; connectionRetries = 0; window.location.hash = "paired"; query.mockReturnValue({ label: "Room 220", proof: "proof", nextChangeAt: Date.now() + 60_000, notices: [] }); });
+  beforeEach(() => { connected = true; connectionCount = 1; connectionRetries = 0; window.location.hash = "paired"; query.mockReturnValue({ label: "Room 220", proof: "proof", nextChangeAt: Date.now() + 60_000, notices: [] }); });
   it("shows the room QR while connected", () => {
     render(<RoomDisplayScreen roomId="room" />);
     expect(screen.getByRole("heading", { name: "Open" })).toBeInTheDocument();
@@ -103,9 +104,11 @@ describe("room display", () => {
       online.mockRestore();
     }
   });
-  it("hides the paired display QR and waits while its connection is retrying", () => {
+  it("waits for a fresh QR after the paired display reconnects", () => {
+    const display = { label: "223", proof: "old-proof", nextChangeAt: Date.now() + 60_000, notices: [] };
+    query.mockImplementation((_function, args) => args.refresh === 1_000_000 ? display : undefined);
     const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-    expect(screen.getByLabelText("Scan to check in")).toBeInTheDocument();
+    expect(screen.getByLabelText("Scan to check in")).toHaveAttribute("data-scan-url", `${window.location.origin}/rooms/room/scan?proof=old-proof`);
 
     connected = false;
     connectionRetries = 1;
@@ -113,6 +116,17 @@ describe("room display", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for a connection");
     expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
+
+    connected = true;
+    connectionCount = 2;
+    connectionRetries = 0;
+    rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+    expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
+
+    query.mockReturnValue({ ...display, proof: "fresh-proof" });
+    rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+    expect(screen.getByLabelText("Scan to check in")).toHaveAttribute("data-scan-url", `${window.location.origin}/rooms/room/scan?proof=fresh-proof`);
   });
   it("hides the code when disconnected", () => {
     connected = false;
