@@ -91,7 +91,7 @@ describe("room display", () => {
     try {
       const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
       const progress = screen.getByRole("progressbar", { name: "Opening room display" });
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
       expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
 
       act(() => vi.advanceTimersByTime(4_999));
@@ -99,7 +99,7 @@ describe("room display", () => {
       act(() => { window.dispatchEvent(new Event("online")); });
       act(() => vi.advanceTimersByTime(5_000));
       expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBe(progress);
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
       query.mockReturnValue({ label: "223", proof: null, nextChangeAt: null, notices: [] });
       rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
@@ -123,9 +123,11 @@ describe("room display", () => {
       rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
       act(() => vi.advanceTimersByTime(4_999));
       expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      const status = screen.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.getByRole("status")).toHaveTextContent("Waiting for a connection");
+      expect(screen.getByRole("status")).toBe(status);
+      expect(status).toHaveTextContent("Waiting for a connection");
       expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
 
@@ -140,7 +142,7 @@ describe("room display", () => {
       connectionRetries = 1;
       rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
       expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(status).toBeEmptyDOMElement();
 
       connected = true;
       connectionCount = 3;
