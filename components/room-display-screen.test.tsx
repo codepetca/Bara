@@ -84,17 +84,22 @@ describe("room display", () => {
     expect(screen.getByRole("heading", { name: "223" })).toBeInTheDocument();
     expect(screen.getByLabelText("Scan to move a class")).toBeInTheDocument();
   });
-  it("waits for the network if a paired display opens offline", () => {
+  it("keeps the startup bar visible through a brief network delay", () => {
+    vi.useFakeTimers();
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     query.mockReturnValue(undefined);
     try {
       const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-      expect(screen.getByRole("status")).toHaveTextContent("Waiting for a connection");
+      const progress = screen.getByRole("progressbar", { name: "Opening room display" });
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
       expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
 
+      act(() => vi.advanceTimersByTime(4_999));
       online.mockReturnValue(true);
       act(() => { window.dispatchEvent(new Event("online")); });
-      expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(5_000));
+      expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBe(progress);
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
       query.mockReturnValue({ label: "223", proof: null, nextChangeAt: null, notices: [] });
       rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
@@ -102,31 +107,52 @@ describe("room display", () => {
       expect(screen.getByLabelText("Scan to move a class")).toBeInTheDocument();
     } finally {
       online.mockRestore();
+      vi.useRealTimers();
     }
   });
   it("waits for a fresh QR after the paired display reconnects", () => {
-    const display = { label: "223", proof: "old-proof", nextChangeAt: Date.now() + 60_000, notices: [] };
-    query.mockImplementation((_function, args) => args.refresh === 1_000_000 ? display : undefined);
-    const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-    expect(screen.getByLabelText("Scan to check in")).toHaveAttribute("data-scan-url", `${window.location.origin}/rooms/room/scan?proof=old-proof`);
+    vi.useFakeTimers();
+    try {
+      const display = { label: "223", proof: "old-proof", nextChangeAt: Date.now() + 60_000, notices: [] };
+      query.mockImplementation((_function, args) => args.refresh === 1_000_000 ? display : undefined);
+      const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+      expect(screen.getByLabelText("Scan to check in")).toHaveAttribute("data-scan-url", `${window.location.origin}/rooms/room/scan?proof=old-proof`);
 
-    connected = false;
-    connectionRetries = 1;
-    rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Waiting for a connection");
-    expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
+      connected = false;
+      connectionRetries = 1;
+      rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+      act(() => vi.advanceTimersByTime(4_999));
+      expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
+      const status = screen.getByRole("status");
+      expect(status).toBeEmptyDOMElement();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByRole("status")).toBe(status);
+      expect(status).toHaveTextContent("Waiting for a connection");
+      expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
 
-    connected = true;
-    connectionCount = 2;
-    connectionRetries = 0;
-    rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-    expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
+      connected = true;
+      connectionCount = 2;
+      connectionRetries = 0;
+      rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+      expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Scan to check in")).not.toBeInTheDocument();
 
-    query.mockReturnValue({ ...display, proof: "fresh-proof" });
-    rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-    expect(screen.getByLabelText("Scan to check in")).toHaveAttribute("data-scan-url", `${window.location.origin}/rooms/room/scan?proof=fresh-proof`);
+      connected = false;
+      connectionRetries = 1;
+      rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+      expect(screen.getByRole("progressbar", { name: "Opening room display" })).toBeInTheDocument();
+      expect(status).toBeEmptyDOMElement();
+
+      connected = true;
+      connectionCount = 3;
+      connectionRetries = 0;
+      query.mockReturnValue({ ...display, proof: "fresh-proof" });
+      rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+      expect(screen.getByLabelText("Scan to check in")).toHaveAttribute("data-scan-url", `${window.location.origin}/rooms/room/scan?proof=fresh-proof`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("hides the code when disconnected", () => {
     connected = false;
