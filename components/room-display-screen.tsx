@@ -114,8 +114,10 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
   const proof = confirmed && display && (!display.nextChangeAt || now < display.nextChangeAt) ? display.proof : null;
   const url = proof ? `${scanUrl}?proof=${encodeURIComponent(proof)}` : scanUrl;
   if (!available) {
-    if (!fixture && (!location || (credential && online && queriedDisplay === undefined))) {
-      return <RoomDisplayLoading waitingForConnection={!connected && connection.connectionRetries > 0} />;
+    const waitingForRoom = credential && online && queriedDisplay === undefined;
+    const reconnectingPairedDisplay = displayCredential && !connected;
+    if (!fixture && (!location || waitingForRoom || reconnectingPairedDisplay)) {
+      return <RoomDisplayLoading waitingForConnection={!connected && (!online || connection.connectionRetries > 0)} />;
     }
     return (
       <main className="flex min-h-dvh flex-col p-6 sm:p-10">
