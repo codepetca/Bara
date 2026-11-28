@@ -128,7 +128,7 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
       <header className="col-span-full row-start-1 flex items-start justify-between gap-4">
         <h1 className={`min-w-0 font-heading font-semibold tracking-tight [overflow-wrap:anywhere] ${shortLabel ? "text-[clamp(2rem,7.5vmin,3.25rem)] leading-none" : "text-2xl sm:text-4xl"}`}>{display.label}</h1>
         <h2 className={`text-right font-heading font-semibold ${shortLabel ? "text-[clamp(1.25rem,4.5vmin,2.5rem)] leading-tight" : "text-lg sm:text-2xl"}`}>
-          {proof ? "Scan to check in" : "Check-in is closed"}
+          {proof ? "Open" : "Closed"}
         </h2>
       </header>
       <div className="col-start-1 row-start-2 w-full max-w-[max(12rem,calc(100dvh-9rem))] place-self-center rounded-[28px] bg-white p-6 sm:p-8">
@@ -140,10 +140,11 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
           {display.notices.length > 1 ? <Button variant="outline" onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</Button> : null}
         </section>
       ) : null}
-      <footer className={`col-span-full flex items-end justify-between gap-4 ${hasNotices ? "row-start-4 md:row-start-3" : "row-start-3"}`}>
-        {registeredDisplay ? <p className="min-w-0 text-sm text-text-muted [overflow-wrap:anywhere]">{registeredDisplay.label}</p> : null}
-        {!proof ? <p className="ml-auto text-right text-text-muted sm:text-lg">Teachers can scan to move a class.</p> : null}
-      </footer>
+      {registeredDisplay ? (
+        <footer className={`col-span-full flex items-end ${hasNotices ? "row-start-4 md:row-start-3" : "row-start-3"}`}>
+          <p className="min-w-0 text-sm text-text-muted [overflow-wrap:anywhere]">{registeredDisplay.label}</p>
+        </footer>
+      ) : null}
       {registeredDisplay && credential ? (
         <RegisteredDisplayCheckIn credential={credential} launchId={registeredDisplay.launchId} roomId={roomId as Id<"rooms">} />
       ) : null}

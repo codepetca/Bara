@@ -17,7 +17,7 @@ describe("room display", () => {
   beforeEach(() => { connected = true; window.location.hash = "paired"; query.mockReturnValue({ label: "Room 220", proof: "proof", nextChangeAt: Date.now() + 60_000, notices: [] }); });
   it("shows the room QR while connected", () => {
     render(<RoomDisplayScreen roomId="room" />);
-    expect(screen.getByText("Scan to check in")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Open" })).toBeInTheDocument();
     expect(screen.getByLabelText("Scan to check in")).toHaveAttribute(
       "data-scan-url", `${window.location.origin}/rooms/room/scan?proof=proof`,
     );
@@ -26,7 +26,8 @@ describe("room display", () => {
     const display = { label: "Room 220", nextChangeAt: null, notices: ["Welcome"], pikaOrigin: "https://pika.example" };
     query.mockReturnValue({ ...display, proof: null });
     const { rerender } = render(<RoomDisplayScreen roomId="room" />);
-    expect(screen.getByText("Check-in is closed")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Closed" })).toBeInTheDocument();
+    expect(screen.queryByText("Teachers can scan to move a class.")).not.toBeInTheDocument();
     expect(screen.getByText("Welcome")).toBeInTheDocument();
     expect(screen.getByLabelText("Scan to move a class")).toHaveAttribute(
       "data-scan-url", "https://pika.example/attendance/room/room/scan",
@@ -35,6 +36,7 @@ describe("room display", () => {
 
     query.mockReturnValue({ ...display, proof: "new-proof" });
     rerender(<RoomDisplayScreen roomId="room" />);
+    expect(screen.getByRole("heading", { name: "Open" })).toBeInTheDocument();
     expect(screen.getByLabelText("Scan to check in")).toHaveAttribute(
       "data-scan-url", "https://pika.example/attendance/room/room/scan?proof=new-proof",
     );
@@ -48,6 +50,7 @@ describe("room display", () => {
       const { rerender } = render(<RoomDisplayScreen roomId="room" />);
       expect(screen.getByLabelText("Scan to check in")).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByRole("heading", { name: "Closed" })).toBeInTheDocument();
       expect(screen.getByLabelText("Scan to move a class")).toHaveAttribute(
         "data-scan-url", `${window.location.origin}/rooms/room/scan`,
       );
