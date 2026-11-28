@@ -70,6 +70,17 @@ describe("room display", () => {
     expect(screen.getByText("Check in with your teacher")).toBeInTheDocument();
     expect(screen.queryByLabelText("Scan to move a class")).not.toBeInTheDocument();
   });
+  it("keeps the neutral startup screen while the saved room data loads", () => {
+    query.mockReturnValue(undefined);
+    const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Opening room display…");
+    expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
+
+    query.mockReturnValue({ label: "223", proof: null, nextChangeAt: null, notices: [] });
+    rerender(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
+    expect(screen.getByRole("heading", { name: "223" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Scan to move a class")).toBeInTheDocument();
+  });
   it("hides the code when disconnected", () => {
     connected = false;
     render(<RoomDisplayScreen roomId="room" />);

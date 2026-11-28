@@ -1,4 +1,106 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function mockDisplayQueries(page: Page) {
+  const pending = new Map<string, (value: unknown) => void>();
+  const version = (querySet: number) => ({ querySet, identity: 0, ts: "AAAAAAAAAAA=" });
+  await page.routeWebSocket("**/sync", (socket) => {
+    const answers = new Map<string, unknown>();
+    let transitions = Promise.resolve();
+    socket.onMessage((message) => {
+      const request = JSON.parse(message.toString()) as {
+        type: string;
+        baseVersion: number;
+        newVersion: number;
+        modifications: ({ queryId: number } & ({ type: "Add"; udfPath: string; args: unknown[] } | { type: "Remove" }))[];
+      };
+      if (request.type !== "ModifyQuerySet") return;
+      transitions = transitions.then(async () => {
+        const modifications = [];
+        for (const query of request.modifications) {
+          if (query.type === "Remove") {
+            modifications.push({ type: "QueryRemoved", queryId: query.queryId });
+            continue;
+          }
+          // A connection refresh can resubscribe to the same room during startup.
+          const key = query.udfPath === "rooms:display" ? query.udfPath : JSON.stringify([query.udfPath, query.args]);
+          if (!answers.has(key)) {
+            const value = await new Promise((resolve) => pending.set(query.udfPath, (answer) => {
+              pending.delete(query.udfPath);
+              resolve(answer);
+            }));
+            answers.set(key, value);
+          }
+          modifications.push({ type: "QueryUpdated", queryId: query.queryId, value: answers.get(key), logLines: [], journal: null });
+        }
+        socket.send(JSON.stringify({
+          type: "Transition",
+          startVersion: version(request.baseVersion),
+          endVersion: version(request.newVersion),
+          modifications,
+        }));
+      });
+    });
+  });
+  return async (path: string) => {
+    await expect.poll(() => pending.has(path), { message: `Waiting for display query ${path}` }).toBe(true);
+    return pending.get(path)!;
+  };
+}
+
+test("a paired display opens Room 223 directly after reloading", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.addInitScript(() => {
+    if (location.search === "?seed-display") {
+      localStorage.setItem("bara-room-display-credential", "p".repeat(40));
+      history.replaceState(null, "", location.pathname);
+    }
+  });
+  const displayQuery = await mockDisplayQueries(page);
+  let pairingRequests = 0;
+  await page.route("**/api/display/pairing", async (route) => {
+    pairingRequests++;
+    await route.abort();
+  });
+
+  for (const start of [() => page.goto("/display?seed-display"), () => page.reload()]) {
+    const response = await start();
+    const html = await response?.text();
+    expect(html).toContain("Opening room display");
+    expect(html).not.toContain("Set up this display");
+    await expect(page.getByRole("status")).toHaveText("Opening room display…");
+
+    const pairing = await displayQuery("displayPairing:status");
+    pairing({ state: "paired", roomId: "room-223", deviceLabel: "Purple iPad" });
+    const display = await displayQuery("rooms:display");
+    await expect(page.getByRole("status")).toHaveText("Opening room display…");
+    await expect(page.getByText("Check in with your teacher")).toHaveCount(0);
+
+    display({ label: "223", proof: null, nextChangeAt: null, notices: [] });
+    await expect(page.getByRole("heading", { name: "223" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Scan to move a class" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Set up this display" })).toHaveCount(0);
+  }
+  expect(pairingRequests).toBe(0);
+});
+
+test("a display that needs pairing still offers a new code and setup QR", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("bara-room-display-credential", "u".repeat(40));
+  });
+  const displayQuery = await mockDisplayQueries(page);
+  await page.route("**/api/display/pairing", (route) => route.fulfill({ status: 204 }));
+  await page.goto("/display");
+  await expect(page.getByRole("status")).toHaveText("Opening room display…");
+
+  const pairing = await displayQuery("displayPairing:status");
+  pairing({ state: "unpaired" });
+  await expect(page.getByRole("heading", { name: "Set up this display" })).toBeVisible();
+  await page.getByRole("button", { name: "Get a new code" }).click();
+  const setup = await displayQuery("displayPairing:status");
+  setup({ state: "waiting", code: "ABCD2345", expiresAt: Date.now() + 60_000 });
+  await expect(page.getByRole("img", { name: "Display setup QR" })).toBeVisible();
+  await expect(page.getByText("ABCD-2345")).toBeVisible();
+});
 
 test("room display keeps one QR while idle and hides it when disconnected", async ({ page }) => {
   await page.goto("/visual-test/room-review?state=empty");
