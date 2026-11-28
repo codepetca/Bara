@@ -26,6 +26,12 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist);
   --font-heading: var(--font-sora);
+  --animate-room-display-progress: room-display-progress 1.4s ease-in-out infinite;
+
+  @keyframes room-display-progress {
+    from { transform: translateX(-200%); }
+    to { transform: translateX(200%); }
+  }
 }
 
 * {
