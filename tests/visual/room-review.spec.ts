@@ -57,6 +57,7 @@ test("a paired display opens Room 223 directly after reloading", async ({ page }
   });
   const displayQuery = await mockDisplayQueries(page);
   let pairingRequests = 0;
+  const progress = page.getByRole("progressbar", { name: "Opening room display" });
   await page.route("**/api/display/pairing", async (route) => {
     pairingRequests++;
     await route.abort();
@@ -65,19 +66,25 @@ test("a paired display opens Room 223 directly after reloading", async ({ page }
   for (const start of [() => page.goto("/display?seed-display"), () => page.reload()]) {
     const response = await start();
     const html = await response?.text();
-    expect(html).toContain("Opening room display");
+    expect(html).toContain('role="progressbar" aria-label="Opening room display"');
     expect(html).not.toContain("Set up this display");
-    await expect(page.getByRole("status")).toHaveText("Opening room display…");
+    await expect(progress).toBeVisible();
+    await expect(page.getByText("Opening room display")).toHaveCount(0);
+    await expect(progress.locator("div")).toHaveCSS("animation-name", "room-display-progress");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(progress.locator("div")).toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
 
     const pairing = await displayQuery("displayPairing:status");
     pairing({ state: "paired", roomId: "room-223", deviceLabel: "Purple iPad" });
     const display = await displayQuery("rooms:display");
-    await expect(page.getByRole("status")).toHaveText("Opening room display…");
+    await expect(progress).toBeVisible();
     await expect(page.getByText("Check in with your teacher")).toHaveCount(0);
 
     display({ label: "223", proof: null, nextChangeAt: null, notices: [] });
     await expect(page.getByRole("heading", { name: "223" })).toBeVisible();
     await expect(page.getByRole("img", { name: "Scan to move a class" })).toBeVisible();
+    await expect(progress).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Set up this display" })).toHaveCount(0);
   }
   expect(pairingRequests).toBe(0);
@@ -90,7 +97,7 @@ test("a display that needs pairing still offers a new code and setup QR", async 
   const displayQuery = await mockDisplayQueries(page);
   await page.route("**/api/display/pairing", (route) => route.fulfill({ status: 204 }));
   await page.goto("/display");
-  await expect(page.getByRole("status")).toHaveText("Opening room display…");
+  await expect(page.getByRole("progressbar", { name: "Opening room display" })).toBeVisible();
 
   const pairing = await displayQuery("displayPairing:status");
   pairing({ state: "unpaired" });

@@ -73,7 +73,8 @@ describe("room display", () => {
   it("keeps the neutral startup screen while the saved room data loads", () => {
     query.mockReturnValue(undefined);
     const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential="saved" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Opening room display…");
+    expect(screen.getByRole("progressbar", { name: "Opening room display" })).not.toHaveAttribute("aria-valuenow");
+    expect(screen.queryByText("Opening room display")).not.toBeInTheDocument();
     expect(screen.queryByText("Check in with your teacher")).not.toBeInTheDocument();
 
     query.mockReturnValue({ label: "223", proof: null, nextChangeAt: null, notices: [] });
