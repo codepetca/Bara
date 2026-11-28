@@ -9,6 +9,7 @@ import { sha256Hex } from "@/lib/attendance-contract/v1/signing";
 import { createShareToken } from "@/lib/session-links";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { RoomDisplayLoading } from "@/components/room-display-loading";
 import { RoomDisplayScreen } from "@/components/room-display-screen";
 import { RegisteredDisplayCheckIn } from "@/components/registered-display-check-in";
 
@@ -108,7 +109,9 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
   }
 
   const waiting = code && code !== expiredCode && connection.isWebSocketConnected;
-  const loading = !error && (busy || credential === null || credential === "" || !connection.isWebSocketConnected || status === undefined);
+  if (!waiting && !error && (busy || !credential || !connection.isWebSocketConnected || status === undefined)) {
+    return <RoomDisplayLoading waitingForConnection={!connection.isWebSocketConnected && connection.connectionRetries > 0} />;
+  }
 
   return (
     <main className="grid min-h-dvh place-items-center px-5 py-8">
@@ -133,10 +136,6 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
             </p>
             <p className="text-sm text-text-muted">Or enter the code in Bara’s Rooms or Pika’s Attendance rooms. It expires in 5 minutes.</p>
           </>
-        ) : loading ? (
-          <p role="status" className="text-text-muted">
-            {credential && !connection.isWebSocketConnected ? "Waiting for a connection…" : "Getting the display ready…"}
-          </p>
         ) : (
           <>
             {error ? <p role="alert">{error}</p> : <p className="text-text-muted">{code ? "The setup code expired." : "This display needs a new pairing code."}</p>}
