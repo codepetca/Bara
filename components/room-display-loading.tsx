@@ -19,19 +19,21 @@ export function RoomDisplayLoading({ waitingForConnection = false }: { waitingFo
     return () => clearTimeout(timer);
   }, [waitingForConnection]);
 
+  const showConnectionNotice = waitingForConnection && connectionNotice.visible;
   return (
     <main className="grid min-h-dvh place-items-center px-5 text-center">
-      {waitingForConnection && connectionNotice.visible ? (
-        <p role="status" className="text-text-muted">Waiting for a connection…</p>
-      ) : (
+      {!showConnectionNotice && (
         <div
           role="progressbar"
           aria-label="Opening room display"
-          className="h-2 w-32 overflow-hidden rounded-full bg-[var(--color-border-default)]"
+          className="col-start-1 row-start-1 h-2 w-32 overflow-hidden rounded-full bg-[var(--color-border-default)]"
         >
           <div className="mx-auto h-full w-1/3 rounded-full bg-[var(--color-action)] motion-safe:animate-room-display-progress" />
         </div>
       )}
+      <p role="status" aria-atomic="true" className="col-start-1 row-start-1 text-text-muted">
+        {showConnectionNotice ? "Waiting for a connection…" : null}
+      </p>
     </main>
   );
 }
