@@ -8,6 +8,7 @@ import { api } from "@/convex/api";
 import type { Id } from "@/convex/model";
 import { Button } from "@/components/ui/button";
 import { RegisteredDisplayCheckIn } from "@/components/registered-display-check-in";
+import { RoomDisplayLoading } from "@/components/room-display-loading";
 import { useRoomDisplayUpdate } from "@/components/use-room-display-update";
 
 const subscribeLocation = (callback: () => void) => {
@@ -113,6 +114,9 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
   const proof = confirmed && display && (!display.nextChangeAt || now < display.nextChangeAt) ? display.proof : null;
   const url = proof ? `${scanUrl}?proof=${encodeURIComponent(proof)}` : scanUrl;
   if (!available) {
+    if (!fixture && (!location || (credential && online && queriedDisplay === undefined))) {
+      return <RoomDisplayLoading waitingForConnection={!connected && connection.connectionRetries > 0} />;
+    }
     return (
       <main className="flex min-h-dvh flex-col p-6 sm:p-10">
         <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-5xl">Room display</h1>
