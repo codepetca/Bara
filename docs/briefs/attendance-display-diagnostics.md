@@ -1,0 +1,11 @@
+# Attendance display diagnostics
+
+Compare the next Pika hours warning with the state the paired Bara Display saw at the same time. Send a UTC timestamp, a fixed reason, and elapsed time to each app’s existing Vercel logs under `[attendance-diagnostics]`. Bara reports when an open QR first appears and when a wait of at least three seconds resolves. The display authenticates with its existing pairing, and the diagnostic message omits the credential, room identifier, and attendance data.
+
+Verify a disconnected display that reconnects to an open room, a healthy open transition, rejection of unauthenticated reports, and a Pika warning that survives a tab reload and reaches the log on a successful retry. Compare the event timestamps and failure classes. An overlap can suggest a common interruption, and each app’s transport remains independently observable.
+
+## Investigating a report
+
+Filter both Vercel projects’ runtime logs for `[attendance-diagnostics]`. Compare the client’s `observedAt` (Unix milliseconds) on Pika with Bara’s recovery interval from `observedAt - durationMs` to `observedAt`. For an ordinary `display_open`, compare the client time with Bara’s authoritative session-open time. `policyServedAt` in Pika marks the successful server read, and `receivedAt` in Bara marks receipt of the display report. An `online` browser can still have an unreachable host or an interrupted live connection. Copy only the diagnostic message fields when sharing evidence, since the surrounding request row can include the existing policy request’s classroom query parameter and standard hosting metadata.
+
+Pika keeps the first unexpired diagnostic per tab and sends it on a successful hours retry within 30 minutes. If a successful server response is lost, the next read can resend the same observation. Bara reports after the live room data arrives and limits each report type to one per 30 seconds per mounted display. Startup timing includes the current page navigation when `/display` opens with a saved pairing. Direct room links start timing when the room screen mounts. Deliberate setup time and earlier native navigation attempts fall outside those measurements. Reports are best effort. A display that never loads the page or never reconnects cannot send a recovery diagnostic. Vercel log retention follows each project’s hosting plan.
