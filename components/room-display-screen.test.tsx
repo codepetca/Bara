@@ -184,7 +184,8 @@ describe("room display", () => {
       rerender(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
       expect(screen.getByRole("heading", { name: "Open" })).toBeInTheDocument();
       expect(fetchSpy).toHaveBeenCalledExactlyOnceWith("/api/display/diagnostics", expect.objectContaining({
-        method: "POST", headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" }, redirect: "error",
+        method: "POST", headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
+        redirect: "error", credentials: "omit", referrerPolicy: "no-referrer",
       }));
       expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({
         event: "display_wait_resolved", observedAt: Date.now(), surface: "ipad_app", reason: "live_disconnect", durationMs: 4000, checkInOpen: true,

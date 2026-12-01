@@ -45,8 +45,16 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expiredCode, setExpiredCode] = useState("");
-  const [startupStartedAt] = useState(() => Date.now());
+  const [navigationStartedAt] = useState(() => Math.round(performance.timeOrigin));
+  const [startupPairing, setStartupPairing] = useState<{ credential: string; roomId: string } | null>();
   const [launchId] = useState(() => crypto.randomUUID());
+  const pairedRoomId = status?.state === "paired" ? status.roomId : null;
+  // Count navigation time only for the pairing that was already saved when the page opened.
+  if (startupPairing === undefined && (credential === "" || status)) {
+    setStartupPairing(credential && pairedRoomId ? { credential, roomId: pairedRoomId } : null);
+  } else if (startupPairing && (credential !== startupPairing.credential || pairedRoomId !== startupPairing.roomId)) {
+    setStartupPairing(null);
+  }
   const requestCode = useCallback(async () => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -91,7 +99,8 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
   }, [code, expiresAt]);
 
   if (status?.state === "paired" && credential) {
-    return <RoomDisplayScreen key={status.roomId} roomId={status.roomId} version={version} displayCredential={credential} startupStartedAt={startupStartedAt}
+    return <RoomDisplayScreen key={status.roomId} roomId={status.roomId} version={version} displayCredential={credential}
+      startupStartedAt={startupPairing ? navigationStartedAt : undefined}
       registeredDisplay={status.deviceLabel ? { label: status.deviceLabel, launchId } : undefined} />;
   }
 

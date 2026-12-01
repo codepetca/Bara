@@ -8,6 +8,7 @@ function report(credential: string, diagnostic: RoomDisplayDiagnostic) {
     headers: { "Authorization": `Bearer ${credential}`, "Content-Type": "application/json" },
     body: JSON.stringify(diagnostic),
     credentials: "omit",
+    referrerPolicy: "no-referrer",
     redirect: "error",
     keepalive: true,
   }).catch(() => undefined);
