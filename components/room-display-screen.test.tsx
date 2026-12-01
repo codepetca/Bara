@@ -162,6 +162,63 @@ describe("room display", () => {
     expect(screen.queryByLabelText("Scan to move a class")).not.toBeInTheDocument();
   });
 
+  it("reports a sustained native display wait after the fresh QR arrives", () => {
+    vi.useFakeTimers();
+    const fetchSpy = vi.spyOn(window, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const credential = "a".repeat(40);
+    Object.defineProperty(window, "webkit", { configurable: true, value: { messageHandlers: { baraDisplayState: { postMessage: vi.fn() } } } });
+    try {
+      const room = { label: "223", proof: null, nextChangeAt: null, notices: [] };
+      query.mockReturnValue(room);
+      const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      connected = false;
+      rerender(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      act(() => vi.advanceTimersByTime(4000));
+      connected = true;
+      connectionCount = 2;
+      query.mockReturnValue(undefined);
+      rerender(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      query.mockReturnValue({ ...room, proof: "private-qr-proof" });
+      rerender(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      expect(screen.getByRole("heading", { name: "Open" })).toBeInTheDocument();
+      expect(fetchSpy).toHaveBeenCalledExactlyOnceWith("/api/display/diagnostics", expect.objectContaining({
+        method: "POST", headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
+        redirect: "error", credentials: "omit", referrerPolicy: "no-referrer",
+      }));
+      expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({
+        event: "display_wait_resolved", observedAt: Date.now(), surface: "ipad_app", reason: "live_disconnect", durationMs: 4000, checkInOpen: true,
+      });
+    } finally {
+      Reflect.deleteProperty(window, "webkit");
+      fetchSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports an opening once and skips ordinary closed and open refreshes", () => {
+    const fetchSpy = vi.spyOn(window, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const credential = "a".repeat(40);
+    try {
+      const room = { label: "223", proof: null, nextChangeAt: null, notices: [] };
+      query.mockReturnValue(room);
+      const { rerender } = render(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      query.mockReturnValue({ ...room, proof: "first-proof" });
+      rerender(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      query.mockReturnValue({ ...room, proof: "second-proof" });
+      rerender(<RoomDisplayScreen roomId="room" displayCredential={credential} />);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body))).toEqual({
+        event: "display_open", surface: "browser", observedAt: expect.any(Number),
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("allows updates only when the connected room reports no open window", () => {
     const room = { label: "Room 220", proof: null, nextChangeAt: Date.now() + 60_000, notices: [] };
     query.mockReturnValue(room);
