@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { RegisteredDisplayCheckIn } from "@/components/registered-display-check-in";
 import { RoomDisplayLoading } from "@/components/room-display-loading";
 import { useRoomDisplayUpdate } from "@/components/use-room-display-update";
+import { useRoomDisplayDiagnostics } from "@/components/use-room-display-diagnostics";
 
 const subscribeLocation = (callback: () => void) => {
   window.addEventListener("hashchange", callback);
@@ -34,18 +35,19 @@ function checkInIsClosed(display: Display | null | undefined) {
   return display?.nextChangeAt === null && display.proof === null;
 }
 
-function postNativeDisplayState(state: "closed" | "readable") {
+function nativeDisplayBridge() {
   const nativeWindow = window as Window & {
     webkit?: { messageHandlers?: { baraDisplayState?: { postMessage: (message: string) => void } } };
   };
-  nativeWindow.webkit?.messageHandlers?.baraDisplayState?.postMessage(state);
+  return nativeWindow.webkit?.messageHandlers?.baraDisplayState;
 }
 
-export function RoomDisplayScreen({ roomId, version, displayCredential, registeredDisplay, fixture }: {
+export function RoomDisplayScreen({ roomId, version, displayCredential, registeredDisplay, startupStartedAt, fixture }: {
   roomId: string;
   version?: string | null;
   displayCredential?: string;
   registeredDisplay?: { label: string; launchId: string };
+  startupStartedAt?: number;
   fixture?: { display: Display | null; connected: boolean };
 }) {
   const location = useSyncExternalStore(subscribeLocation, locationSnapshot, serverLocationSnapshot);
@@ -54,6 +56,7 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
   const credential = displayCredential ?? (hashAt < 0 ? null : location.slice(hashAt + 1) || null);
   const [refresh, setRefresh] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const [mountedAt] = useState(() => Date.now());
   const [paused, setPaused] = useState(false);
   const [notice, setNotice] = useState(0);
   const convex = useConvex();
@@ -63,9 +66,9 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
   const connected = fixture ? fixture.connected : online && connection.isWebSocketConnected;
   const idle = !fixture && connected && Boolean(credential) && checkInIsClosed(queriedDisplay);
   useEffect(() => {
-    postNativeDisplayState(idle ? "closed" : "readable");
+    nativeDisplayBridge()?.postMessage(idle ? "closed" : "readable");
   }, [idle]);
-  useEffect(() => () => postNativeDisplayState("readable"), []);
+  useEffect(() => () => nativeDisplayBridge()?.postMessage("readable"), []);
   useRoomDisplayUpdate({
     version,
     idle,
@@ -112,6 +115,11 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
     : `${origin}/rooms/${roomPath}/scan`;
   const confirmed = fixture || queriedDisplay;
   const proof = confirmed && display && (!display.nextChangeAt || now < display.nextChangeAt) ? display.proof : null;
+  useRoomDisplayDiagnostics({
+    credential: fixture ? null : credential, connected, online, ready: Boolean(connected && queriedDisplay),
+    checkInOpen: Boolean(proof), startupStartedAt: startupStartedAt ?? mountedAt,
+    nativeApp: typeof window !== "undefined" && Boolean(nativeDisplayBridge()),
+  });
   const url = proof ? `${scanUrl}?proof=${encodeURIComponent(proof)}` : scanUrl;
   if (!available) {
     const waitingForRoom = credential && online && queriedDisplay === undefined;
