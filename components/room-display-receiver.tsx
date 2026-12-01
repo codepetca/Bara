@@ -45,6 +45,7 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expiredCode, setExpiredCode] = useState("");
+  const [startupStartedAt] = useState(() => Date.now());
   const [launchId] = useState(() => crypto.randomUUID());
   const requestCode = useCallback(async () => {
     if (inFlight.current) return;
@@ -90,7 +91,7 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
   }, [code, expiresAt]);
 
   if (status?.state === "paired" && credential) {
-    return <RoomDisplayScreen key={status.roomId} roomId={status.roomId} version={version} displayCredential={credential}
+    return <RoomDisplayScreen key={status.roomId} roomId={status.roomId} version={version} displayCredential={credential} startupStartedAt={startupStartedAt}
       registeredDisplay={status.deviceLabel ? { label: status.deviceLabel, launchId } : undefined} />;
   }
 
