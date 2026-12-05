@@ -1,12 +1,14 @@
 "use client";
 
 import { useConvexConnectionState, useQuery } from "convex/react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import QRCode from "react-qr-code";
 import { api } from "@/convex/api";
 import { displayCredentialPattern, displayPairingBeginPath } from "@/lib/display-pairing";
 import { sha256Hex } from "@/lib/attendance-contract/v1/signing";
 import { createShareToken } from "@/lib/session-links";
+import { nativeDisplayBridge } from "@/lib/native-room-display";
+import { markRoomDisplayStartup } from "@/lib/room-display-startup";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { RoomDisplayLoading } from "@/components/room-display-loading";
@@ -49,6 +51,13 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
   const [startupPairing, setStartupPairing] = useState<{ credential: string; roomId: string } | null>();
   const [launchId] = useState(() => crypto.randomUUID());
   const pairedRoomId = status?.state === "paired" ? status.roomId : null;
+  useLayoutEffect(() => {
+    if (!nativeDisplayBridge()) return;
+    markRoomDisplayStartup("appReadyMs");
+    if (connection.isWebSocketConnected) markRoomDisplayStartup("socketReadyMs");
+    if (connection.connectionRetries > 0) markRoomDisplayStartup("socketRetryMs");
+    if (pairedRoomId) markRoomDisplayStartup("pairingReadyMs");
+  }, [connection.isWebSocketConnected, connection.connectionRetries, pairedRoomId]);
   // Count navigation time only for the pairing that was already saved when the page opened.
   if (startupPairing === undefined && (credential === "" || status)) {
     setStartupPairing(credential && pairedRoomId ? { credential, roomId: pairedRoomId } : null);

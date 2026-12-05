@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { roomDisplayDiagnosticPath, type DisplayWaitReason, type RoomDisplayDiagnostic } from "@/lib/display-diagnostics";
 import { displayCredentialPattern } from "@/lib/display-pairing";
+import { readRoomDisplayStartupTiming } from "@/lib/room-display-startup";
 
 function report(credential: string, diagnostic: RoomDisplayDiagnostic) {
   void fetch(roomDisplayDiagnosticPath, {
@@ -14,7 +15,7 @@ function report(credential: string, diagnostic: RoomDisplayDiagnostic) {
   }).catch(() => undefined);
 }
 
-export function useRoomDisplayDiagnostics({ credential, connected, online, ready, checkInOpen, startupStartedAt, nativeApp }: {
+export function useRoomDisplayDiagnostics({ credential, connected, online, ready, checkInOpen, startupStartedAt, nativeApp, includeStartupTiming }: {
   credential: string | null;
   connected: boolean;
   online: boolean;
@@ -22,6 +23,7 @@ export function useRoomDisplayDiagnostics({ credential, connected, online, ready
   checkInOpen: boolean;
   startupStartedAt: number;
   nativeApp: boolean;
+  includeStartupTiming: boolean;
 }) {
   const state = useRef({
     credential, hasLoaded: false, wasOpen: false, lastWaitReport: -Infinity, lastOpenReport: -Infinity,
@@ -58,10 +60,15 @@ export function useRoomDisplayDiagnostics({ credential, connected, online, ready
     if (durationMs >= 3000 && observedAt - current.lastWaitReport >= 30_000) {
       current.lastWaitReport = observedAt;
       if (checkInOpen) current.lastOpenReport = observedAt;
-      report(credential, { event: "display_wait_resolved", observedAt, surface, reason, durationMs, checkInOpen });
+      const startupTiming = nativeApp && includeStartupTiming && reason === "initial_load"
+        ? readRoomDisplayStartupTiming() : null;
+      report(credential, {
+        event: "display_wait_resolved", observedAt, surface, reason, durationMs, checkInOpen,
+        ...(startupTiming ? { startupTiming } : {}),
+      });
     } else if (opened && observedAt - current.lastOpenReport >= 30_000) {
       current.lastOpenReport = observedAt;
       report(credential, { event: "display_open", observedAt, surface });
     }
-  }, [credential, connected, online, ready, checkInOpen, startupStartedAt, nativeApp]);
+  }, [credential, connected, online, ready, checkInOpen, startupStartedAt, nativeApp, includeStartupTiming]);
 }

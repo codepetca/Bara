@@ -34,11 +34,34 @@ describe("room display diagnostics", () => {
     expect((await POST(request(report(), "https://other.example"))).status).toBe(403);
     expect((await POST(request(report(), origin, ""))).status).toBe(403);
     expect((await POST(request({ ...report(), observedAt: Date.now() - 2_000_000 }))).status).toBe(400);
-    expect((await POST(request({ ...report(), untrusted: "a".repeat(257) }))).status).toBe(400);
+    expect((await POST(request({ ...report(), untrusted: "a".repeat(513) }))).status).toBe(400);
     expect(query).not.toHaveBeenCalled();
 
     query.mockResolvedValue({ state: "unpaired" });
     expect((await POST(request(report()))).status).toBe(403);
     expect(console.info).not.toHaveBeenCalled();
+  });
+
+  it("logs only numeric iPad startup timing fields", async () => {
+    const data = {
+      ...report(), event: "display_wait_resolved", reason: "initial_load", durationMs: 5000, checkInOpen: true,
+      startupTiming: {
+        requestStartMs: 120, responseStartMs: 1800, responseEndMs: 1880,
+        appReadyMs: 2100, socketReadyMs: 2200, socketRetryMs: 2000, pairingReadyMs: 4800, elapsedMs: 4999,
+      },
+    };
+    expect((await POST(request({ ...data, startupTiming: { ...data.startupTiming, url: "private-url" } }))).status).toBe(204);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(vi.mocked(console.info).mock.calls[0][1])).toEqual({ ...data, receivedAt: expect.any(Number) });
+  });
+
+  it("rejects invalid milestones and still accepts older wait reports", async () => {
+    const data = {
+      ...report(), event: "display_wait_resolved", reason: "initial_load", durationMs: 5000, checkInOpen: false,
+    };
+    expect((await POST(request({ ...data, startupTiming: { elapsedMs: 5000, socketReadyMs: 5001 } }))).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+    expect((await POST(request(data))).status).toBe(204);
+    expect(JSON.parse(vi.mocked(console.info).mock.calls[0][1])).toEqual({ ...data, receivedAt: expect.any(Number) });
   });
 });

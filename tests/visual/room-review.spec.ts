@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { RoomDisplayDiagnostic } from "../../lib/display-diagnostics";
 
 async function mockDisplayQueries(page: Page) {
   const pending = new Map<string, (value: unknown) => void>();
@@ -89,6 +90,58 @@ test("a paired display opens Room 223 directly after reloading", async ({ page }
   }
   expect(pairingRequests).toBe(0);
 });
+
+for (const stall of ["document", "pairing"] as const) {
+  test(`the iPad measures a slow ${stall} in its existing recovery report`, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("bara-room-display-credential", "p".repeat(40));
+      Object.defineProperty(window, "webkit", {
+        value: { messageHandlers: { baraDisplayState: { postMessage() {} } } },
+      });
+    });
+    if (stall === "document") {
+      await page.route("**/display?timing-test", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 3100));
+        await route.continue();
+      });
+    }
+    const displayQuery = await mockDisplayQueries(page);
+    const diagnostics: RoomDisplayDiagnostic[] = [];
+    await page.route("**/api/display/diagnostics", (route) => {
+      diagnostics.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    });
+    let documentRequests = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).pathname === "/display") documentRequests++;
+    });
+
+    await page.goto("/display?timing-test");
+    const pairing = await displayQuery("displayPairing:status");
+    if (stall === "pairing") {
+      // A real clock preserves WebKit's Navigation Timing entries.
+      await page.waitForTimeout(4200);
+      await expect(page.getByRole("progressbar")).toBeVisible();
+      expect(diagnostics).toHaveLength(0);
+    }
+    pairing({ state: "paired", roomId: "room-223" });
+    (await displayQuery("rooms:display"))({ label: "223", proof: null, nextChangeAt: null, notices: [] });
+    await expect(page.getByRole("img", { name: "Scan to move a class" })).toBeVisible();
+    await expect.poll(() => diagnostics).toHaveLength(1);
+    expect(documentRequests).toBe(1);
+
+    const report = diagnostics[0];
+    expect(report).toMatchObject({ event: "display_wait_resolved", surface: "ipad_app", reason: "initial_load" });
+    if (report.event !== "display_wait_resolved" || !report.startupTiming) throw new Error("Expected startup timing");
+    const timing = report.startupTiming;
+    expect(timing).toMatchObject({ appReadyMs: expect.any(Number), socketReadyMs: expect.any(Number), pairingReadyMs: expect.any(Number) });
+    if (stall === "document") {
+      expect(timing.responseStartMs).toBeGreaterThanOrEqual(3000);
+    } else {
+      expect((timing.pairingReadyMs ?? 0) - (timing.socketReadyMs ?? 0)).toBeGreaterThanOrEqual(4000);
+    }
+  });
+}
 
 test("a display that needs pairing still offers a new code and setup QR", async ({ page }) => {
   await page.addInitScript(() => {

@@ -11,6 +11,7 @@ import { RegisteredDisplayCheckIn } from "@/components/registered-display-check-
 import { RoomDisplayLoading } from "@/components/room-display-loading";
 import { useRoomDisplayUpdate } from "@/components/use-room-display-update";
 import { useRoomDisplayDiagnostics } from "@/components/use-room-display-diagnostics";
+import { nativeDisplayBridge } from "@/lib/native-room-display";
 
 const subscribeLocation = (callback: () => void) => {
   window.addEventListener("hashchange", callback);
@@ -33,13 +34,6 @@ type Display = { label: string; proof: string | null; nextChangeAt: number | nul
 
 function checkInIsClosed(display: Display | null | undefined) {
   return display?.nextChangeAt === null && display.proof === null;
-}
-
-function nativeDisplayBridge() {
-  const nativeWindow = window as Window & {
-    webkit?: { messageHandlers?: { baraDisplayState?: { postMessage: (message: string) => void } } };
-  };
-  return nativeWindow.webkit?.messageHandlers?.baraDisplayState;
 }
 
 export function RoomDisplayScreen({ roomId, version, displayCredential, registeredDisplay, startupStartedAt, fixture }: {
@@ -116,9 +110,9 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
   const confirmed = fixture || queriedDisplay;
   const proof = confirmed && display && (!display.nextChangeAt || now < display.nextChangeAt) ? display.proof : null;
   useRoomDisplayDiagnostics({
-    credential: fixture ? null : credential, connected, online, ready: Boolean(connected && queriedDisplay),
+    credential: fixture ? null : credential, connected, online, ready: Boolean(available && queriedDisplay),
     checkInOpen: Boolean(proof), startupStartedAt: startupStartedAt ?? mountedAt,
-    nativeApp: typeof window !== "undefined" && Boolean(nativeDisplayBridge()),
+    nativeApp: Boolean(nativeDisplayBridge()), includeStartupTiming: startupStartedAt !== undefined,
   });
   const url = proof ? `${scanUrl}?proof=${encodeURIComponent(proof)}` : scanUrl;
   if (!available) {
