@@ -3,7 +3,7 @@ import { api } from "@/convex/api";
 import { parseRoomDisplayDiagnostic } from "@/lib/display-diagnostics";
 import { displayCredentialPattern } from "@/lib/display-pairing";
 
-const maxBodyBytes = 512;
+const maxBodyBytes = 768;
 const response = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
 async function readBody(request: Request): Promise<unknown> {

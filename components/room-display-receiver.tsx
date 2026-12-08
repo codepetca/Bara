@@ -129,7 +129,10 @@ export function RoomDisplayReceiver({ version }: { version: string | null }) {
 
   const waiting = code && code !== expiredCode && connection.isWebSocketConnected;
   if (!waiting && !error && (busy || !credential || !connection.isWebSocketConnected || status === undefined)) {
-    return <RoomDisplayLoading waitingForConnection={!connection.isWebSocketConnected && connection.connectionRetries > 0} />;
+    return <RoomDisplayLoading
+      waitingForConnection={!connection.isWebSocketConnected && connection.connectionRetries > 0}
+      retryOnStall={Boolean(credential) && status === undefined && !busy && !connection.isWebSocketConnected}
+    />;
   }
 
   return (

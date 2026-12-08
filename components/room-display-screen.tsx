@@ -111,15 +111,18 @@ export function RoomDisplayScreen({ roomId, version, displayCredential, register
   const proof = confirmed && display && (!display.nextChangeAt || now < display.nextChangeAt) ? display.proof : null;
   useRoomDisplayDiagnostics({
     credential: fixture ? null : credential, connected, online, ready: Boolean(available && queriedDisplay),
-    checkInOpen: Boolean(proof), startupStartedAt: startupStartedAt ?? mountedAt,
-    nativeApp: Boolean(nativeDisplayBridge()), includeStartupTiming: startupStartedAt !== undefined,
+    checkInOpen: Boolean(proof), mountedAt, startupStartedAt,
+    nativeApp: Boolean(nativeDisplayBridge()),
   });
   const url = proof ? `${scanUrl}?proof=${encodeURIComponent(proof)}` : scanUrl;
   if (!available) {
     const waitingForRoom = credential && online && queriedDisplay === undefined;
     const reconnectingPairedDisplay = displayCredential && !connected;
     if (!fixture && (!location || waitingForRoom || reconnectingPairedDisplay)) {
-      return <RoomDisplayLoading waitingForConnection={!connected && (!online || connection.connectionRetries > 0)} />;
+      return <RoomDisplayLoading
+        waitingForConnection={!connected && (!online || connection.connectionRetries > 0)}
+        retryOnStall={Boolean(displayCredential) && !connection.isWebSocketConnected}
+      />;
     }
     return (
       <main className="flex min-h-dvh flex-col p-6 sm:p-10">

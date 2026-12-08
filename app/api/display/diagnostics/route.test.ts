@@ -34,7 +34,7 @@ describe("room display diagnostics", () => {
     expect((await POST(request(report(), "https://other.example"))).status).toBe(403);
     expect((await POST(request(report(), origin, ""))).status).toBe(403);
     expect((await POST(request({ ...report(), observedAt: Date.now() - 2_000_000 }))).status).toBe(400);
-    expect((await POST(request({ ...report(), untrusted: "a".repeat(513) }))).status).toBe(400);
+    expect((await POST(request({ ...report(), untrusted: "a".repeat(769) }))).status).toBe(400);
     expect(query).not.toHaveBeenCalled();
 
     query.mockResolvedValue({ state: "unpaired" });
@@ -42,20 +42,22 @@ describe("room display diagnostics", () => {
     expect(console.info).not.toHaveBeenCalled();
   });
 
-  it("logs only numeric iPad startup timing fields", async () => {
+  it("logs only numeric startup milestones from both attempts", async () => {
     const data = {
-      ...report(), event: "display_wait_resolved", reason: "initial_load", durationMs: 5000, checkInOpen: true,
+      ...report(), event: "display_wait_resolved", reason: "initial_load", durationMs: 7000, checkInOpen: true,
       startupTiming: {
         requestStartMs: 120, responseStartMs: 1800, responseEndMs: 1880,
-        appReadyMs: 2100, socketReadyMs: 2200, socketRetryMs: 2000, pairingReadyMs: 4800, elapsedMs: 4999,
+        appReadyMs: 2100, socketReadyMs: 2200, pairingReadyMs: 2300, elapsedMs: 2450,
       },
+      beforeRetry: { appReadyMs: 400, socketRetryMs: 4300, elapsedMs: 4400 },
     };
-    expect((await POST(request({ ...data, startupTiming: { ...data.startupTiming, url: "private-url" } }))).status).toBe(204);
+    const withPrivateField = { ...data, startupTiming: { ...data.startupTiming, url: "private-url" } };
+    expect((await POST(request(withPrivateField))).status).toBe(204);
     expect(query).toHaveBeenCalledTimes(1);
     expect(JSON.parse(vi.mocked(console.info).mock.calls[0][1])).toEqual({ ...data, receivedAt: expect.any(Number) });
   });
 
-  it("rejects invalid milestones and still accepts older wait reports", async () => {
+  it("rejects timings outside the elapsed window and preserves older wait reports", async () => {
     const data = {
       ...report(), event: "display_wait_resolved", reason: "initial_load", durationMs: 5000, checkInOpen: false,
     };
