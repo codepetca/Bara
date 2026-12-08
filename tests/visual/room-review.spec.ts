@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { RoomDisplayDiagnostic } from "../../lib/display-diagnostics";
 
-async function mockDisplayQueries(page: Page) {
+async function mockDisplayQueries(page: Page, beforeOpen?: () => Promise<void>) {
   const pending = new Map<string, (value: unknown) => void>();
   const version = (querySet: number) => ({ querySet, identity: 0, ts: "AAAAAAAAAAA=" });
-  await page.routeWebSocket("**/sync", (socket) => {
+  await page.routeWebSocket("**/sync", async (socket) => {
+    await beforeOpen?.();
     const answers = new Map<string, unknown>();
     let transitions = Promise.resolve();
     socket.onMessage((message) => {
@@ -142,6 +143,57 @@ for (const stall of ["document", "pairing"] as const) {
     }
   });
 }
+
+test("the iPad retries a stalled WebSocket once and reports both attempts", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("bara-room-display-credential", "p".repeat(40));
+    Object.defineProperty(window, "webkit", {
+      value: { messageHandlers: { baraDisplayState: { postMessage() {} } } },
+    });
+
+  });
+  const handshakes: (() => void)[] = [];
+  const displayQuery = await mockDisplayQueries(page, () => new Promise<void>((resolve) => { handshakes.push(resolve); }));
+  const diagnostics: RoomDisplayDiagnostic[] = [];
+  await page.route("**/api/display/diagnostics", (route) => {
+    diagnostics.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  const isDisplayNavigation = (request: import("@playwright/test").Request) =>
+    request.isNavigationRequest() && new URL(request.url()).pathname === "/display";
+  let navigations = 0;
+  page.on("request", (request) => { if (isDisplayNavigation(request)) navigations++; });
+
+  try {
+    await page.goto("/display");
+    await expect.poll(() => handshakes).toHaveLength(1);
+    await context.setOffline(true);
+    await page.waitForTimeout(4300);
+    expect(navigations).toBe(1);
+    const reload = page.waitForRequest(isDisplayNavigation);
+    await context.setOffline(false);
+    await reload;
+    await expect.poll(() => handshakes).toHaveLength(2);
+    await page.waitForTimeout(4300);
+    expect(navigations).toBe(2);
+    expect(diagnostics).toHaveLength(0);
+
+    handshakes[1]();
+    (await displayQuery("displayPairing:status"))({ state: "paired", roomId: "room-223" });
+    (await displayQuery("rooms:display"))({ label: "223", proof: null, nextChangeAt: null, notices: [] });
+    await expect(page.getByRole("img", { name: "Scan to move a class" })).toBeVisible();
+    await expect.poll(() => diagnostics).toHaveLength(1);
+    const report = diagnostics[0];
+    expect(report).toMatchObject({ event: "display_wait_resolved", surface: "ipad_app", reason: "initial_load" });
+    if (report.event !== "display_wait_resolved") throw new Error("Expected a wait recovery");
+    expect(report.durationMs).toBeGreaterThanOrEqual(8000);
+    expect(report.beforeRetry?.appReadyMs).toEqual(expect.any(Number));
+    expect(report.beforeRetry?.socketReadyMs).toBeUndefined();
+    expect(report.startupTiming?.socketReadyMs).toEqual(expect.any(Number));
+  } finally {
+    for (const complete of handshakes) complete();
+  }
+});
 
 test("a display that needs pairing still offers a new code and setup QR", async ({ page }) => {
   await page.addInitScript(() => {

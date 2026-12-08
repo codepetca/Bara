@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { nativeDisplayBridge } from "@/lib/native-room-display";
+import { reserveRoomDisplayRetry } from "@/lib/room-display-startup";
 
 const connectionMessageDelay = 5_000;
+const retryDelay = 4_000;
 
-export function RoomDisplayLoading({ waitingForConnection = false }: { waitingForConnection?: boolean }) {
+export function RoomDisplayLoading({ waitingForConnection = false, retryOnStall = false }: {
+  waitingForConnection?: boolean;
+  retryOnStall?: boolean;
+}) {
   const [connectionNotice, setConnectionNotice] = useState({ waitingForConnection, visible: false });
   if (connectionNotice.waitingForConnection !== waitingForConnection) {
     setConnectionNotice({ waitingForConnection, visible: false });
@@ -18,6 +24,28 @@ export function RoomDisplayLoading({ waitingForConnection = false }: { waitingFo
     }, connectionMessageDelay);
     return () => clearTimeout(timer);
   }, [waitingForConnection]);
+
+  useEffect(() => {
+    if (!retryOnStall || !nativeDisplayBridge()) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+    const cancelRetry = () => clearTimeout(timer);
+    const scheduleRetry = () => {
+      cancelRetry();
+      if (!navigator.onLine) return;
+      timer = setTimeout(() => {
+        if (navigator.onLine && reserveRoomDisplayRetry()) window.location.reload();
+      }, retryDelay);
+    };
+    scheduleRetry();
+    window.addEventListener("online", scheduleRetry);
+    window.addEventListener("offline", cancelRetry);
+    return () => {
+      cancelRetry();
+      window.removeEventListener("online", scheduleRetry);
+      window.removeEventListener("offline", cancelRetry);
+    };
+  }, [retryOnStall]);
 
   const showConnectionNotice = waitingForConnection && connectionNotice.visible;
   return (

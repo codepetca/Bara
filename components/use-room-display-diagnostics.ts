@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { roomDisplayDiagnosticPath, type DisplayWaitReason, type RoomDisplayDiagnostic } from "@/lib/display-diagnostics";
 import { displayCredentialPattern } from "@/lib/display-pairing";
-import { readRoomDisplayStartupTiming } from "@/lib/room-display-startup";
+import { finishRoomDisplayStartup } from "@/lib/room-display-startup";
 
 function report(credential: string, diagnostic: RoomDisplayDiagnostic) {
   void fetch(roomDisplayDiagnosticPath, {
@@ -15,15 +15,15 @@ function report(credential: string, diagnostic: RoomDisplayDiagnostic) {
   }).catch(() => undefined);
 }
 
-export function useRoomDisplayDiagnostics({ credential, connected, online, ready, checkInOpen, startupStartedAt, nativeApp, includeStartupTiming }: {
+export function useRoomDisplayDiagnostics({ credential, connected, online, ready, checkInOpen, mountedAt, startupStartedAt, nativeApp }: {
   credential: string | null;
   connected: boolean;
   online: boolean;
   ready: boolean;
   checkInOpen: boolean;
-  startupStartedAt: number;
+  mountedAt: number;
+  startupStartedAt?: number;
   nativeApp: boolean;
-  includeStartupTiming: boolean;
 }) {
   const state = useRef({
     credential, hasLoaded: false, wasOpen: false, lastWaitReport: -Infinity, lastOpenReport: -Infinity,
@@ -43,7 +43,7 @@ export function useRoomDisplayDiagnostics({ credential, connected, online, ready
     const surface = nativeApp ? "ipad_app" : "browser";
     if (!ready) {
       const reason = !current.hasLoaded ? "initial_load" : !online ? "browser_offline" : !connected ? "live_disconnect" : "room_state_wait";
-      current.wait ??= { startedAt: current.hasLoaded ? observedAt : startupStartedAt, reason };
+      current.wait ??= { startedAt: current.hasLoaded ? observedAt : startupStartedAt ?? mountedAt, reason };
       if (reason === "browser_offline" || (reason === "live_disconnect" && current.wait.reason === "room_state_wait")) {
         current.wait.reason = reason;
       }
@@ -51,7 +51,8 @@ export function useRoomDisplayDiagnostics({ credential, connected, online, ready
     }
 
     const opened = checkInOpen && !current.wasOpen;
-    const startedAt = current.wait?.startedAt ?? (current.hasLoaded ? observedAt : startupStartedAt);
+    const startup = !current.hasLoaded && nativeApp ? finishRoomDisplayStartup(startupStartedAt) : undefined;
+    const startedAt = startup?.startedAt ?? current.wait?.startedAt ?? (current.hasLoaded ? observedAt : startupStartedAt ?? mountedAt);
     const durationMs = Math.min(86_400_000, observedAt - startedAt);
     const reason = current.wait?.reason ?? "initial_load";
     current.hasLoaded = true;
@@ -60,15 +61,13 @@ export function useRoomDisplayDiagnostics({ credential, connected, online, ready
     if (durationMs >= 3000 && observedAt - current.lastWaitReport >= 30_000) {
       current.lastWaitReport = observedAt;
       if (checkInOpen) current.lastOpenReport = observedAt;
-      const startupTiming = nativeApp && includeStartupTiming && reason === "initial_load"
-        ? readRoomDisplayStartupTiming() : null;
       report(credential, {
         event: "display_wait_resolved", observedAt, surface, reason, durationMs, checkInOpen,
-        ...(startupTiming ? { startupTiming } : {}),
+        startupTiming: startup?.startupTiming, beforeRetry: startup?.beforeRetry,
       });
     } else if (opened && observedAt - current.lastOpenReport >= 30_000) {
       current.lastOpenReport = observedAt;
       report(credential, { event: "display_open", observedAt, surface });
     }
-  }, [credential, connected, online, ready, checkInOpen, startupStartedAt, nativeApp, includeStartupTiming]);
+  }, [credential, connected, online, ready, checkInOpen, mountedAt, startupStartedAt, nativeApp]);
 }
